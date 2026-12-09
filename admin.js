@@ -20,7 +20,7 @@ const TERKONFIGURASI=typeof SUPABASE_URL==='string'&&SUPABASE_URL&&!SUPABASE_URL
 let sb=null;
 if(TERKONFIGURASI&&window.supabase)sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 
-let CID=null,USER=null,ROLE='',COURSES=[],SECTION='tugas',EDIT={},ABSEN_TGL='';
+let CID=null,USER=null,ROLE='',COURSES=[],SECTION='tugas',EDIT={},ABSEN_TGL='',ABSEN_MODE='catat';
 const BUCKET='tugasku-photos';
 // Nama matkul disamakan dengan config.js lama (perbaikan audit K1).
 const samakanMatkul=n=>/^pengantar komunikasi visual$/i.test(String(n||'').trim())?'Pengantar Komunikasi & Visual':n;
@@ -337,6 +337,7 @@ async function tandaiSemuaHadir(){if(!confirm('Tandai semua mahasiswa yang belum
   if(r.error){gagal('tandai semua hadir',r.error.message);return}
   await catat('tandai semua hadir',rows.length+' mahasiswa — '+tgl);ok(rows.length+' mahasiswa ditandai hadir.');renderSection()}
 async function secAbsensi(v){
+  if(ABSEN_MODE=='laporan')return secAbsensiLaporan(v);
   const tgl=ABSEN_TGL||hariIni();
   const{data:sts,error:e0}=await sb.from('students').select('id,name').eq('class_id',CID).order('sort_order');
   if(e0){v.innerHTML='<div class="card err">Gagal memuat mahasiswa: '+esc(e0.message)+'</div>';return}
@@ -344,7 +345,7 @@ async function secAbsensi(v){
   if(error){v.innerHTML='<div class="card err">Gagal memuat absensi: '+esc(error.message)+'</div>';return}
   const h=(data||[]).filter(x=>x.status=='hadir').length,s=(data||[]).filter(x=>x.status=='sakit').length,iz=(data||[]).filter(x=>x.status=='izin').length;
   const badge=st=>st=='hadir'?'<span class="pill" style="background:#4CB878">Hadir</span>':st=='sakit'?'<span class="pill" style="background:#E5383B">Sakit</span>':'<span class="pill" style="background:#2F6FED">Izin</span>';
-  v.innerHTML=`<h2>Absensi (khusus admin)</h2><small style="margin-bottom:10px">Absensi berlaku 1 hari penuh (Kamis). Satu nama tercatat 1x per hari. Bukti (foto/surat) wajib untuk Sakit/Izin — tanpa batas ukuran file.</small>
+  v.innerHTML=`<h2>Absensi (khusus admin)</h2><div style="display:flex;gap:8px;margin-bottom:10px"><button class="cta" type="button" onclick="ABSEN_MODE='catat';renderSection()">Catat absen</button><button class="cta2" type="button" onclick="ABSEN_MODE='laporan';renderSection()">Laporan</button></div><small style="margin-bottom:10px">Absensi berlaku 1 hari penuh (Kamis). Satu nama tercatat 1x per hari. Bukti (foto/surat) wajib untuk Sakit/Izin — tanpa batas ukuran file.</small>
   <div class="card"><label>Tanggal</label><input type="date" value="${esc(tgl)}" onchange="ABSEN_TGL=this.value;renderSection()">
   <div style="margin-top:12px"><b>${F(tgl)}</b> — <b>${h} hadir · ${s} sakit · ${iz} izin</b> <button class="cta2" type="button" onclick="tandaiSemuaHadir()">Tandai semua hadir</button></div></div>
   <div class="card"><b>Catat absen</b><form id="f-absen"><div class="grid2"><div><label>Nama</label><select name="nama" required><option value="">— Pilih mahasiswa —</option>${(sts||[]).map(x=>`<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('')}</select></div><div><label>Status</label><select name="status"><option value="hadir">Hadir</option><option value="sakit">Sakit</option><option value="izin">Izin</option></select></div></div>
@@ -369,6 +370,27 @@ async function secAbsensi(v){
     if(r.error){gagal('simpan absen',r.error.message);return}
     await catat('simpan absen',nm+' — '+st+' ('+tgl+')');ok('Absen '+nm+' tersimpan ('+st+').');renderSection();
   });
+}
+
+// --- Laporan absensi (khusus admin): rekap per tanggal + per mahasiswa ---
+async function secAbsensiLaporan(v){
+  const{data:sts,error:e0}=await sb.from('students').select('name').eq('class_id',CID).order('sort_order');
+  if(e0){v.innerHTML='<div class="card err">Gagal memuat mahasiswa: '+esc(e0.message)+'</div>';return}
+  const{data,error}=await sb.from('attendance').select('id,att_date,student_name,status,proof_path').eq('class_id',CID).order('att_date',{ascending:false}).order('student_name');
+  if(error){v.innerHTML='<div class="card err">Gagal memuat absensi: '+esc(error.message)+'</div>';return}
+  const rows=data||[];
+  const badge=st=>st=='hadir'?'<span class="pill" style="background:#4CB878">Hadir</span>':st=='sakit'?'<span class="pill" style="background:#E5383B">Sakit</span>':'<span class="pill" style="background:#2F6FED">Izin</span>';
+  const perTgl={};
+  rows.forEach(a=>{const t=perTgl[a.att_date]||(perTgl[a.att_date]={h:0,s:0,iz:0,si:[]});if(a.status=='hadir')t.h++;else if(a.status=='sakit'){t.s++;t.si.push(a)}else{t.iz++;t.si.push(a)}});
+  const tgls=Object.keys(perTgl).sort().reverse();
+  const totalHari=tgls.length,totalMhs=(sts||[]).length;
+  const perMhs={};
+  (sts||[]).forEach(s=>perMhs[s.name]={h:0,s:0,iz:0});
+  rows.forEach(a=>{const p=perMhs[a.student_name];if(p){if(a.status=='hadir')p.h++;else if(a.status=='sakit')p.s++;else p.iz++}});
+  v.innerHTML=`<h2>Absensi (khusus admin)</h2><div style="display:flex;gap:8px;margin-bottom:10px"><button class="cta2" type="button" onclick="ABSEN_MODE='catat';renderSection()">Catat absen</button><button class="cta" type="button" onclick="ABSEN_MODE='laporan';renderSection()">Laporan</button></div>
+  <small style="margin-bottom:10px">Rekap absensi kelas — ${totalHari} hari tercatat · ${totalMhs} mahasiswa.</small>
+  <div class="card"><b>Rekap per tanggal</b>${tgls.length?`<div style="margin-top:8px">${tgls.map(t=>{const g=perTgl[t],tot=g.h+g.s+g.iz;return`<div class="row"><div><b>${F(t)}</b><small>${g.h} hadir · ${g.s} sakit · ${g.iz} izin — tercatat ${tot} dari ${totalMhs}</small>${g.si.length?`<div style="margin-top:4px">${g.si.map(a=>`<div>${esc(a.student_name)} ${badge(a.status)} ${a.proof_path?`<button class="cta2" type="button" onclick="lihatBukti('${esc(a.proof_path)}')">Lihat bukti</button>`:''}</div>`).join('')}</div>`:''}</div></div>`}).join('')}</div>`:'<div class="emp">Belum ada absensi tercatat.</div>'}</div>
+  <div class="card"><b>Rekap per mahasiswa</b><div style="margin-top:8px">${(sts||[]).map(s=>{const p=perMhs[s.name],tt=p.h+p.s+p.iz;return`<div class="row"><div><b>${esc(s.name)}</b><small>Hadir ${p.h} · Sakit ${p.s} · Izin ${p.iz}${totalHari?` · Tidak tercatat ${totalHari-tt}`:''}</small></div></div>`}).join('')}</div></div>`;
 }
 
 // --- Akun ---
