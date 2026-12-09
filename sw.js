@@ -1,8 +1,8 @@
-// TUGASKU - service worker: bisa dipasang di layar utama dan tetap terbuka saat offline.
+// TUGASKU - service worker v5 (Supabase): bisa dipasang di layar utama dan tetap terbuka saat offline.
 // Halaman selalu diambil dari internet dulu (supaya update langsung terlihat); salinan tersimpan dipakai kalau offline.
-// Data dari Google Sheets dan Apps Script tidak disimpan di sini (data terakhir disimpan oleh website sendiri).
-const V = 'tugasku-v4';
-const FILES = ['./', 'index.html', 'manifest.json', 'config.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
+// Data dari Supabase tidak disimpan di sini (data terakhir disimpan oleh website sendiri).
+const V = 'tugasku-v5';
+const FILES = ['./', 'index.html', 'manifest.json', 'supabase-config.js', 'app.js', 'admin.html', 'admin.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V)
