@@ -11,6 +11,7 @@
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
 const rp=n=>'Rp '+Number(n||0).toLocaleString('id-ID');
+const hariIni=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const F=d=>d?new Date(d+'T00:00:00').toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'}):'—';
 
 // --- Konfigurasi (placeholder = belum diisi) ---
@@ -19,7 +20,7 @@ const TERKONFIGURASI=typeof SUPABASE_URL==='string'&&SUPABASE_URL&&!SUPABASE_URL
 let sb=null;
 if(TERKONFIGURASI&&window.supabase)sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 
-let CID=null,USER=null,ROLE='',COURSES=[],SECTION='tugas',EDIT={};
+let CID=null,USER=null,ROLE='',COURSES=[],SECTION='tugas',EDIT={},ABSEN_TGL='';
 const BUCKET='tugasku-photos';
 // Nama matkul disamakan dengan config.js lama (perbaikan audit K1).
 const samakanMatkul=n=>/^pengantar komunikasi visual$/i.test(String(n||'').trim())?'Pengantar Komunikasi & Visual':n;
@@ -53,7 +54,7 @@ async function bukaApp(){
 }
 
 // --- Menu ---
-const MENU=[['tugas','Tugas'],['jadwal','Jadwal pekan'],['matkul','Matkul'],['dosen','Dosen'],['materi','Modul & Link'],['pengumuman','Pengumuman'],['kas','Kas'],['pengurus','Pengurus'],['mahasiswa','Mahasiswa'],['foto','Foto'],['akun','Akun'],['aktivitas','Aktivitas']];
+const MENU=[['tugas','Tugas'],['jadwal','Jadwal pekan'],['matkul','Matkul'],['dosen','Dosen'],['materi','Modul & Link'],['pengumuman','Pengumuman'],['kas','Kas'],['pengurus','Pengurus'],['mahasiswa','Mahasiswa'],['foto','Foto'],['absensi','Absensi'],['akun','Akun'],['aktivitas','Aktivitas']];
 function renderMenu(){$('#menu').innerHTML=MENU.map(m=>`<button class="${SECTION==m[0]?'on':''}" onclick="SECTION='${m[0]}';EDIT={};renderMenu();renderSection()">${m[1]}</button>`).join('')}
 
 // --- Util form ---
@@ -91,6 +92,7 @@ async function renderSection(){
   if(SECTION=='pengurus')return secPengurus(v);
   if(SECTION=='mahasiswa')return secMahasiswa(v);
   if(SECTION=='foto')return secFoto(v);
+  if(SECTION=='absensi')return secAbsensi(v);
   if(SECTION=='akun')return secAkun(v);
   if(SECTION=='aktivitas')return secAktivitas(v);
 }
@@ -312,6 +314,17 @@ async function hapusFoto(id,path,slot){if(!confirm('Hapus foto '+slot+'?'))retur
   if(r.error){gagal('hapus foto',r.error.message);return}
   await sb.storage.from(BUCKET).remove([path]);
   await catat('hapus foto',slot);ok('Foto '+slot+' dihapus.');renderSection();
+}
+
+// --- Absensi (tabel attendance; diisi mahasiswa lewat form di situs) ---
+async function secAbsensi(v){
+  const tgl=ABSEN_TGL||hariIni();
+  const{data,error}=await sb.from('attendance').select('id,att_date,student_name,course_id,course_name,meeting,created_at').eq('class_id',CID).eq('att_date',tgl).order('created_at');
+  if(error){v.innerHTML='<div class="card err">Gagal memuat absensi: '+esc(error.message)+'</div>';return}
+  v.innerHTML=`<h2>Absensi</h2><small style="margin-bottom:10px">Daftar mahasiswa yang sudah absen lewat form di situs. Satu nama tercatat 1x per mata kuliah per hari.</small>
+  <div class="card"><label>Tanggal</label><input type="date" value="${esc(tgl)}" onchange="ABSEN_TGL=this.value;renderSection()"></div>
+  <div class="card big"><b>${(data||[]).length} hadir</b><small>${F(tgl)}</small></div>
+  ${(data||[]).map(a=>`<div class="row"><div><b>${esc(a.student_name)}</b><small>${esc(a.course_name||'')} ${a.meeting?'· Pert. '+esc(a.meeting):''} · ${new Date(a.created_at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}</small></div>${tombolHapus('attendance',a.id,'hapus absen',a.student_name)}</div>`).join('')||'<div class="emp">Belum ada yang absen pada tanggal ini.</div>'}`;
 }
 
 // --- Akun ---
