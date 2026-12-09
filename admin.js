@@ -322,6 +322,13 @@ async function secAkun(v){
   <small>2. Klik user itu di daftar, salin <b>User UID</b>-nya.</small>
   <small>3. Tempel UID di form bawah, pilih role, isi nama tampilan, lalu simpan. Barulah akun itu bisa mengubah data kelas di halaman ini.</small>
   <small>Akun pertama (Ketua) tidak bisa dibuat dari halaman ini — dibuat lewat SQL Editor setelah user Auth dibuat (lihat komentar penutup seed.sql).</small></div>
+  <div class="card"><b>Ganti kata sandi saya</b>
+  <small>Untuk akun yang sedang login: ${esc(USER?USER.email:'')}. Minimal 8 karakter. Setelah diganti, pakai kata sandi baru untuk masuk berikutnya.</small>
+  <form id="f-ganti-sandi"><div class="grid2">
+  <div><label>Kata sandi baru</label><input name="baru" type="password" required autocomplete="new-password" placeholder="Minimal 8 karakter"></div>
+  <div><label>Ulangi kata sandi baru</label><input name="ulang" type="password" required autocomplete="new-password" placeholder="Ketik ulang kata sandi baru"></div>
+  </div>
+  <div style="margin-top:12px"><button class="cta" type="submit">Simpan kata sandi baru</button></div></form></div>
   <div class="card"><b>Isi role untuk akun yang sudah dibuat</b>
   <form id="f-akun"><label>User UID (dari Dashboard Supabase &gt; Authentication)</label><input name="id" required placeholder="mis. 3f2a1b4c-...">
   <div class="grid2"><div><label>Role</label><select name="role"><option value="ketua">ketua</option><option value="wakil">wakil</option><option value="sekretaris">sekretaris</option></select></div>
@@ -333,6 +340,16 @@ async function secAkun(v){
     const r=await sb.from('profiles').upsert({id:fd.get('id').trim(),class_id:CID,role:fd.get('role'),display_name:fd.get('display_name')||null},{onConflict:'id'});
     if(r.error){gagal('simpan akun',r.error.message);return}
     await catat('isi role akun',fd.get('role')+' — '+fd.get('display_name'));ok('Role akun tersimpan.');renderSection();
+  });
+  // Ganti kata sandi akun yang sedang login (memakai sesi saat ini).
+  $('#f-ganti-sandi').addEventListener('submit',async ev=>{ev.preventDefault();const fd=new FormData(ev.target);
+    const baru=fd.get('baru'),ulang=fd.get('ulang');
+    const errSandi=m=>status('<b>Gagal mengganti kata sandi.</b><small>'+esc(m)+'</small>','err');
+    if(!baru||baru.length<8){errSandi('Kata sandi baru minimal 8 karakter.');return}
+    if(baru!==ulang){errSandi('Kata sandi baru dan ulangannya tidak sama. Coba lagi.');return}
+    const r=await sb.auth.updateUser({password:baru});
+    if(r.error){errSandi(r.error.message);return}
+    await catat('ganti kata sandi','');ok('Kata sandi berhasil diganti. Pakai kata sandi baru untuk masuk berikutnya.');ev.target.reset();
   });
 }
 async function hapusProfil(id,nama){if(!confirm('Hapus akun '+nama+' dari admin kelas? Akun Auth-nya tetap ada di Supabase.'))return;
