@@ -220,22 +220,35 @@ function filterMhs(v){mhsQ=v;const el=document.getElementById('mhs-list');if(el)
 // ditanya di formulir (Arif, 9 Des 16:53): nama diambil otomatis dari
 // yang sudah dipilih sekali di perangkat ini. Hapus postingan hanya
 // lewat panel admin (menu Postingan) — anon tidak boleh menghapus.
+// --- Postingan kelas (feed seperti sosmed, kembali 9 Des 2026) ---
+// Fitur situs lama yang hilang saat migrasi ke Supabase: teman sekelas
+// bisa posting status (teks + foto opsional) dan berkomentar. Identitas
+// mengikuti AKUN (Arif, 9 Des 17:09): mahasiswa "masuk" sekali dengan
+// namanya (diingat per perangkat, seperti situs lama) — setelah itu
+// formulir postingan TIDAK lagi menanyakan nama; semua posting dan
+// komentar otomatis atas nama akun itu. Hapus postingan hanya lewat
+// panel admin (menu Postingan) — anon tidak boleh menghapus.
 function postSec(){const feed=POSTS_ALL?POSTS:POSTS.slice(0,5);
-const namaPicker=NAMA
-?`<div style="margin-top:8px">Posting sebagai <b>${esc(tc(NAMA))}</b> <button class="cta2" type="button" onclick="gantiNamaPost()">Ganti</button></div>`
-:`<label style="margin-top:8px">Nama (pilih sekali saja — selanjutnya otomatis)</label><select id="post-nama"><option value="">— Pilih nama —</option>${MHS.map(n=>`<option value="${esc(n)}">${esc(tc(n))}</option>`).join('')}</select>`;
-return`<div id="postingan"><h2>Postingan kelas</h2><div class="card"><b>📝 Buat postingan</b>
-${namaPicker}
+const composer=NAMA
+?`<div class="card"><b>📝 Buat postingan</b>
+<div style="margin-top:8px">Akun: <b>${esc(tc(NAMA))}</b> <button class="cta2" type="button" onclick="gantiNamaPost()">Ganti akun</button></div>
 <label style="margin-top:8px">Status</label><textarea id="post-teks" class="cmt" rows="3" maxlength="500" placeholder="Apa yang ingin kamu bagikan?"></textarea>
 <label style="margin-top:8px">Foto (opsional, maks. 10 MB)</label><input id="post-foto" type="file" accept="image/*">
 <div style="margin-top:10px"><button class="cta" type="button" id="post-kirim" onclick="kirimPostingan()">Posting</button></div>
-<small id="post-status"></small></div>
+<small id="post-status"></small></div>`
+:`<div class="card"><b>👤 Masuk ke akunmu</b>
+<small style="margin-top:6px">Pilih namamu sekali saja — setelah itu semua postingan dan komentar otomatis atas namamu, tanpa perlu pilih nama lagi.</small>
+<label style="margin-top:8px">Nama</label><select id="post-nama"><option value="">— Pilih nama —</option>${MHS.map(n=>`<option value="${esc(n)}">${esc(tc(n))}</option>`).join('')}</select>
+<div style="margin-top:10px"><button class="cta" type="button" onclick="masukAkun()">Masuk</button></div>
+<small id="post-status"></small></div>`;
+return`<div id="postingan"><h2>Postingan kelas</h2>${composer}
 ${feed.length?feed.map(p=>{const zi=p.img?(IM.push(p.img),IM.length-1):-1;const cs=KOM.filter(c=>c.p==p.id);return`<div class="card"><b>${esc(tc(p.n))}</b> <small style="display:inline">${new Date(p.t).toLocaleDateString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small>${p.x?`<div style="white-space:pre-line;margin-top:6px">${esc(p.x)}</div>`:''}${zi>=0?`<img class="pimg" loading="lazy" style="margin-top:8px" src="${esc(p.img)}" alt="Gambar postingan" onclick="zoom(${zi})" onerror="imgGagal(this)">`:''}<div class="cm" style="margin-top:8px">${cs.map(c=>`<div style="margin-bottom:6px"><b>${esc(tc(c.n))}</b> <small style="display:inline">${new Date(c.t).toLocaleDateString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small><div>${esc(c.x)}</div></div>`).join('')}</div><div style="display:flex;gap:6px;margin-top:8px"><input class="cmt" id="cm-${p.id}" style="margin-top:0;flex:1" placeholder="Tulis komentar…" maxlength="300"><button class="cta2" type="button" onclick="kirimKomentar('${p.id}')">Kirim</button></div></div>`}).join(''):'<div class="emp">Belum ada postingan. Jadilah yang pertama!</div>'}
 ${POSTS.length>5?`<button class="cta2" onclick="POSTS_ALL=${!POSTS_ALL};draw()">${POSTS_ALL?'Tampilkan lebih sedikit ↑':'Lihat semua postingan ('+POSTS.length+') →'}</button>`:''}</div>`}
+function masukAkun(){const nm=$('#post-nama')?.value||'';const st=$('#post-status');if(!nm){if(st)st.textContent='Pilih dulu namamu.';return}NAMA=nm;sLS('tk_nama',nm);draw()}
 function gantiNamaPost(){NAMA='';sLS('tk_nama','');draw()}
 async function kirimKomentar(pid){
   const inp=$('#cm-'+pid),tx=inp?.value.trim()||'';
-  if(!NAMA){const st=$('#post-status');if(st)st.textContent='Pilih dulu namamu di formulir postingan di atas (sekali saja).';document.getElementById('postingan')?.scrollIntoView();return}
+  if(!NAMA){const st=$('#post-status');if(st)st.textContent='Masuk dulu ke akunmu di atas (sekali saja).';document.getElementById('postingan')?.scrollIntoView();return}
   if(!tx)return;
   const r=await sb.from('comments').insert({class_id:CLS.id,post_id:pid,author_name:NAMA,body:tx}).select('id,post_id,author_name,body,created_at').single();
   if(r.error){alert('Gagal mengirim komentar: '+r.error.message);return}
