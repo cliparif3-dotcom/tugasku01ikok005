@@ -27,7 +27,7 @@ const fotoUrl=p=>{if(!p)return'';if(/^https?:\/\//.test(p))return p;return SUPAB
 
 function status(html,cls){const el=$('#status');el.innerHTML=html?`<div class="card ${cls||''}">${html}</div>`:'';if(html)window.scrollTo(0,0)}
 const ok=m=>status('✓ '+esc(m),'ok');
-const gagal=(m,detail)=>status('<b>Gagal.</b> '+esc(m)+(detail?`<small>${esc(detail)}</small>`:'')+'<small>Bila pesannya soal "row-level security" atau "permission", akun ini belum terdaftar sebagai admin kelas — Ketua perlu mengisi role akun ini di menu Akun (atau lewat SQL Editor untuk akun pertama).</small>','err');
+const gagal=(m,detail)=>status('<b>Gagal.</b> '+esc(m)+(detail?`<small>${esc(detail)}</small>`:'')+(ROLE?'':'<small>Bila pesannya soal "row-level security" atau "permission", akun ini belum terdaftar sebagai admin kelas — Ketua perlu mengisi role akun ini di menu Akun (atau lewat SQL Editor untuk akun pertama).</small>'),'err');
 
 // --- Jejak aktivitas: satu baris per perubahan sukses ---
 async function catat(action,detail){if(!sb||!CID||!USER)return;await sb.from('activity_log').insert({class_id:CID,actor:USER.email,action:action,detail:detail||''})}
@@ -293,8 +293,13 @@ async function secFoto(v){
     if(!file||!file.size){gagal('unggah foto','Pilih file foto dulu.');return}
     if(file.size>10*1024*1024){gagal('unggah foto','Ukuran foto maksimal 10 MB.');return}
     const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
-    const path=slot=='hero'?'foto-hero.'+ext:slot+'.'+ext;
-    const up=await sb.storage.from(BUCKET).upload(path,file,{upsert:true,contentType:file.type||undefined});
+    // JANGAN pakai upsert:true — Storage API menolaknya untuk pengguna login
+    // (UPDATE/ON CONFLICT di storage.objects gagal RLS; hanya INSERT file baru
+    // yang lolos). Jadi unggah ke nama file unik, lalu arahkan baris photos
+    // ke file baru. File lama dibiarkan di bucket (tidak tampil lagi di situs).
+    const stamp=Date.now().toString(36);
+    const path=slot=='hero'?'foto-hero-'+stamp+'.'+ext:slot+'-'+stamp+'.'+ext;
+    const up=await sb.storage.from(BUCKET).upload(path,file,{contentType:file.type||undefined});
     if(up.error){gagal('unggah foto',up.error.message);return}
     const sort=slot=='hero'?0:+slot.split('-')[1];
     const row=await sb.from('photos').upsert({class_id:CID,slot:slot,storage_path:path,caption:fd.get('caption')||null,sort_order:sort},{onConflict:'class_id,slot'});
