@@ -187,17 +187,20 @@ return l.length?l.map((n,i)=>`<div class="ab"><span>${i+1}. ${esc(tc(n))}</span>
 function filterMhs(v){mhsQ=v;const el=document.getElementById('mhs-list');if(el)el.innerHTML=mhsRows()}
 function kelas(){IM=[];
 const png=I.filter(x=>/^pengumuman/i.test(x.k));
-const lain=I.filter(x=>!/^pengumuman/i.test(x.k)&&x.k!=='Galeri');
+const lain=I.filter(x=>!/^pengumuman/i.test(x.k));
 const infoCard=x=>{const zi=x.img?(IM.push(x.img),IM.length-1):-1;return`<div class="card"><small style="font-weight:600;color:var(--blue)">${esc(x.k)}</small><b>${esc(x.t)}</b>${x.x?`<div style="white-space:pre-line;margin-top:4px">${esc(x.x)}</div>`:''}${zi>=0?`<img class="pimg" loading="lazy" style="margin-top:8px" src="${esc(x.img)}" alt="Gambar info" onclick="zoom(${zi})" onerror="imgGagal(this)">`:''}</div>`};
-return`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px">${[['🙋','Absensi','absen'],['💰','Kas','kas'],['👥','Pengurus','pengurus'],['🖼️','Galeri','galeri']].map(a=>`<button class="card" style="margin:0;padding:10px 4px;text-align:center" onclick="document.getElementById('${a[2]}').scrollIntoView({behavior:'smooth',block:'start'})"><span style="display:block;font-size:22px">${a[0]}</span><small style="display:block;color:var(--ink);font-weight:600">${a[1]}</small></button>`).join('')}</div>`
+// Susunan menu Kelas (dari atas): Pengumuman + Info lain, Pengurus, Absensi,
+// Mahasiswa, Kas, Galeri, Kalender Akademik. Tombol pintas di atas mengikuti
+// urutan yang sama, supaya tidak melompat ke bagian yang tidak diduga.
+return`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px">${[['📣','Pengumuman','pengumuman'],['👥','Pengurus','pengurus'],['🙋','Absensi','absen'],['👤','Mahasiswa','mahasiswa'],['💰','Kas','kas'],['🖼️','Galeri','galeri'],['📅','Kalender','kalender']].map(a=>`<button class="card" style="margin:0;padding:10px 4px;text-align:center" onclick="document.getElementById('${a[2]}').scrollIntoView({behavior:'smooth',block:'start'})"><span style="display:block;font-size:22px">${a[0]}</span><small style="display:block;color:var(--ink);font-weight:600">${a[1]}</small></button>`).join('')}</div>`
++(png.length?`<div id="pengumuman"><h2>Pengumuman</h2>`+png.map(infoCard).join('')+`</div>`:'')
++(lain.length?`<h2>Info lain</h2>`+lain.map(infoCard).join(''):'')
 +`<div id="pengurus">${orgCard()}</div>`
-+(png.length?`<h2>Pengumuman</h2>`+png.map(infoCard).join(''):'')
-+`<div id="galeri">${galCard()}</div>`
 +`<div id="absen"><h2>Absensi</h2>${absen()}</div>`
 +`<div id="mahasiswa">${mhsList()}</div>`
 +`<div id="kas"><h2>Kas kelas</h2>${kas()}</div>`
-+(lain.length?`<h2>Info lain</h2>`+lain.map(infoCard).join(''):'')
-+akCard()}
++`<div id="galeri">${galCard()}</div>`
++`<div id="kalender">${akCard()}</div>`}
 
 // --- Pencarian (sama seperti situs lama) ---
 function searchView(){const s=sq.trim().toLowerCase(),has=(...a)=>a.join(' ').toLowerCase().includes(s),ty={K:'Kumpul',M:'Modul',A:'Absen'},
