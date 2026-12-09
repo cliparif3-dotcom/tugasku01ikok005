@@ -41,7 +41,8 @@ const imgGagal=el=>{const d=document.createElement('div');d.className='ph';d.tex
 const samakanMatkul=n=>/^pengantar komunikasi visual$/i.test(String(n||'').trim())?'Pengantar Komunikasi & Visual':n;
 
 // --- State data (diisi dari Supabase) ---
-let CLS=null,C=[],W=[],T=[],L=[],DS=[],KS=[],I=[],ORG=null,SEED=null,AK=[],MS=[],HM=[],SEM=null,MHS=[];
+let CLS=null,C=[],W=[],T=[],L=[],DS=[],KS=[],I=[],ORG=null,SEED=null,AK=[],MS=[],HM=[],SEM=null,MHS=[],POSTS=[];
+let POSTS_ALL=false;
 let courseById={};
 let tab='home',fk=0,fj='',fc='',er=0,sq='',mg=1,mc=-1,ts='a',tj='',tm='',tp=0,fl='';
 let ki=0,ks0='',mb=0,BM=[],CN={},sd=new Set(),mhsQ='';
@@ -55,6 +56,8 @@ const sLS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const sv=()=>sLS('tk_d',done),svp=()=>sLS('tk_p',prog);
 const svn=()=>{sLS('tk_ns',NS);sLS('tk_ev',EV);sLS('tk_dt',DT)};
 done=gLS('tk_d',[]);prog=gLS('tk_p',[]);DT=gLS('tk_dt',{});BM=gLS('tk_bm',[]);CN=gLS('tk_cn',{});NS=gLS('tk_ns',null);EV=gLS('tk_ev',[]);
+// Nama pengirim postingan, diingat per-perangkat (seperti situs lama).
+let NAMA=gLS('tk_nama','');
 
 // --- Util jadwal pekan (sama seperti situs lama) ---
 // slots: array 6 string "tatap muka|daring", urutan K1 2/3/4 sks lalu K2 2/3/4 sks.
@@ -129,9 +132,10 @@ return sg+`<div class="chips">${f.map(a=>`<button class="${ts==a[0]?'on':''}" on
 // --- Matkul ---
 const dosen=c=>{const s=DS.find(x=>x.c==c.i)||{};const d=s.d,j=s.j,r=s.r;if(!d&&!j&&!r)return'';
 return`${d?`<small>👤 ${esc(d)}</small>`:''}${j||r?`<small>${j?'🕘 '+esc(j):''}${j&&r?' · ':''}${r?'📍 '+esc(r):''}</small>`:''}${d?`<div><button class="cta2" style="margin-top:6px" onclick="hubungiDosen(${c.i})">Hubungi via ketua kelas</button></div>`:''}`};
-// Tombol "Hubungi via ketua kelas" — nomor WA dosen/pengurus TIDAK ditampilkan (audit K2).
+// Tombol "Hubungi via ketua kelas" pada kartu dosen — nomor WA TIDAK
+// ditampilkan (audit K2). Tombol yang sama di kartu pengurus DIHAPUS
+// 9 Des 2026 atas perintah Arif ("tetap muncul tombol whatsapp").
 function hubungiDosen(ci){const s=DS.find(x=>x.c==ci)||{};const nama=s.d||'';const k=(ORG&&ORG.o||[]).find(p=>/^ketua/i.test(p.r));dlg('Hubungi dosen',`Untuk menghubungi <b>${esc(nama)}</b>, silakan hubungi ketua kelas${k?' (<b>'+esc(k.n)+'</b>)':''} di kelas atau lewat grup kelas.<br><br>Nomor WhatsApp tidak ditampilkan di situs ini demi privasi.`,[{t:'Tutup',c:'cta'}])}
-function hubungiPengurus(oi){const p=(ORG&&ORG.o||[])[oi];if(!p)return;const nama=p.n;const k=(ORG&&ORG.o||[]).find(x=>/^ketua/i.test(x.r));if(k&&k.n===nama)return;dlg('Hubungi pengurus',`Untuk menghubungi <b>${esc(nama)}</b>, silakan hubungi ketua kelas${k?' (<b>'+esc(k.n)+'</b>)':''} di kelas atau lewat grup kelas.<br><br>Nomor WhatsApp tidak ditampilkan di situs ini demi privasi.`,[{t:'Tutup',c:'cta'}])}
 const modRow=(x,sc)=>{const k='m'+x.id,on=BM.includes(k);return`<div class="tk"><div><b>${esc(x.t)}</b>${sc?`<small>${C[x.c]?C[x.c].e+' '+esc(C[x.c].n):esc(x.cn||'')}</small>`:''}${x.cat?`<small>${esc(x.cat)}</small>`:''}<a class="go" href="${esc(x.u)}" target="_blank" rel="noopener">Buka materi</a></div><button class="star" aria-label="${on?'Hapus dari materi tersimpan':'Simpan materi'}" aria-pressed="${on}" onclick="bmT('${k}')">${on?'⭐':'☆'}</button></div>`};
 function bmT(k){BM=BM.includes(k)?BM.filter(x=>x!=k):[...BM,k];sLS('tk_bm',BM);draw(1)}
 function cnSave(i,v){if(v)CN[i]=v;else delete CN[i];sLS('tk_cn',CN)}
@@ -165,8 +169,11 @@ return`<small style="margin-bottom:8px;font-weight:600">Kalender Akademik ${esc(
 const akCard=()=>{const t=iso(td()),up=AK.filter(e=>(e[1]||e[0])>=t).sort((a,b)=>a[0]<b[0]?-1:1).slice(0,3);return`<h2>Kalender Akademik</h2><div class="card">${up.length?up.map(e=>`<div class="jd"><div class="jt">${e[1]?F(D(e[0]))+' – '+F(D(e[1])):F(D(e[0]))}</div><div><b>${e[3]}</b><small>${AKC[e[2]][1]}</small></div></div>`).join(''):'<small>Tidak ada agenda akademik mendatang.</small>'}<button class="cta2" onclick="tab='kal';draw()">Buka kalender akademik →</button></div>`};
 
 // --- Kas kelas ---
+// Kas: yang tampil hanya saldo; daftar pembayaran disembunyikan di balik
+// tombol (perintah Arif 9 Des 16:45: "Saldo kas dirapihkan hanya muncul saldo").
 function kas(){let a=0,b=0;KS.forEach(x=>{a+=x.i;b+=x.o});
-return`<div class="card big"><small>Saldo kas kelas</small><b>${rp(a-b)}</b><small>Masuk ${rp(a)} · Keluar ${rp(b)}</small></div>`+(KS.length?[...KS].reverse().slice(0,30).map(x=>`<div class="tk"><div><b>${esc(x.k)}</b><small>${x.dt?FL(D(x.dt)):''}</small></div><span class="pill" style="background:${x.i?'var(--k2)':'var(--red)'}">${x.i?'+ '+rp(x.i):'- '+rp(x.o)}</span></div>`).join(''):'<div class="emp">Belum ada catatan kas.</div>')}
+return`<div class="card big"><small>Saldo kas kelas</small><b>${rp(a-b)}</b><small>Masuk ${rp(a)} · Keluar ${rp(b)}</small></div>`+(KS.length?`<button class="cta2" type="button" id="kas-toggle" onclick="kasToggle()">Lihat daftar pembayaran (${KS.length}) ↓</button><div id="kas-list" style="display:none">${[...KS].reverse().slice(0,30).map(x=>`<div class="tk"><div><b>${esc(x.k)}</b><small>${x.dt?FL(D(x.dt)):''}</small></div><span class="pill" style="background:${x.i?'var(--k2)':'var(--red)'}">${x.i?'+ '+rp(x.i):'- '+rp(x.o)}</span></div>`).join('')}</div>`:'<div class="emp">Belum ada catatan kas.</div>')}
+function kasToggle(){const l=$('#kas-list'),b=$('#kas-toggle');if(!l)return;const buka=l.style.display=='none';l.style.display=buka?'':'none';if(b)b.textContent=buka?'Sembunyikan daftar pembayaran ↑':`Lihat daftar pembayaran (${KS.length}) ↓`}
 
 // --- Absensi KHUSUS ADMIN (9 Des 2026): mahasiswa tidak lagi mengisi
 // sendiri di situs. Absensi dicatat pengurus lewat halaman admin
@@ -178,13 +185,48 @@ function absen(){return'<small style="margin-bottom:10px">Absensi kelas dicatat 
 let IM=[];
 const zoom=i=>{$('#lbi').src=IM[i];$('#lb').style.display='flex'};
 const ini=n=>n.split(',')[0].trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
-function orgCard(){const o=ORG.o;return`<div class="card"><small style="font-weight:600;color:var(--blue)">Pengurus</small><b>${esc(ORG.t)}</b><div style="margin-top:6px">${o.map((p,i)=>`<div class="org"><span class="av" style="background:${p.c||'#2F6FED'};color:${p.d||'#fff'}">${ini(p.n)}</span><div><small>${esc(p.r)}</small><b>${esc(p.n)}</b></div>${/^(ketua|dosen)/i.test(p.r)?'':`<button class="cta2" style="margin-left:auto;flex:none" onclick="hubungiPengurus(${i})">Hubungi via ketua kelas</button>`}</div>`).join('')}</div></div>`}
+function orgCard(){const o=ORG.o;return`<div class="card"><small style="font-weight:600;color:var(--blue)">Pengurus</small><b>${esc(ORG.t)}</b><div style="margin-top:6px">${o.map((p,i)=>`<div class="org"><span class="av" style="background:${p.c||'#2F6FED'};color:${p.d||'#fff'}">${ini(p.n)}</span><div><small>${esc(p.r)}</small><b>${esc(p.n)}</b></div></div>`).join('')}</div></div>`}
 function galCard(){const f=SEED.f;return`<div class="card"><small style="font-weight:600;color:var(--blue)">Galeri</small><b>${esc(SEED.t)}</b><div style="white-space:pre-line;margin-top:4px">${esc(SEED.x)}</div>${f.length?`<div class="gal">${f.map(p=>{IM.push(p.b);return`<img loading="lazy" src="${esc(p.s)}" alt="Foto kelas" onclick="zoom(${IM.length-1})" onerror="imgGagal(this)">`}).join('')}</div>`:'<div class="emp">Belum ada foto galeri.</div>'}</div>`}
 function mhsList(){return`<div class="card"><small style="font-weight:600;color:var(--blue)">Mahasiswa</small><b>Daftar mahasiswa (${MHS.length})</b><input class="sel" style="margin-top:10px" type="search" placeholder="🔎 Cari nama mahasiswa..." aria-label="Cari mahasiswa" value="${esc(mhsQ)}" oninput="filterMhs(this.value)"><div id="mhs-list">${mhsRows()}</div></div>`}
 // Filter daftar mahasiswa tanpa me-render ulang seluruh halaman (agar fokus ketik tidak hilang).
 function mhsRows(){const q=mhsQ.trim().toLowerCase(),l=MHS.filter(n=>!q||n.toLowerCase().includes(q));
 return l.length?l.map((n,i)=>`<div class="ab"><span>${i+1}. ${esc(tc(n))}</span></div>`).join(''):'<div class="emp">Tidak ada mahasiswa yang cocok.</div>'}
 function filterMhs(v){mhsQ=v;const el=document.getElementById('mhs-list');if(el)el.innerHTML=mhsRows()}
+// --- Postingan kelas (feed seperti sosmed, kembali 9 Des 2026) ---
+// Fitur situs lama yang hilang saat migrasi ke Supabase: teman sekelas
+// bisa posting status (teks + foto opsional). Nama pengirim dipilih dari
+// daftar mahasiswa dan diingat per-perangkat. Hapus postingan hanya
+// lewat panel admin (menu Postingan) — anon tidak boleh menghapus.
+function postSec(){const feed=POSTS_ALL?POSTS:POSTS.slice(0,5);
+return`<div id="postingan"><h2>Postingan kelas</h2><div class="card"><b>📝 Buat postingan</b>
+<label style="margin-top:8px">Nama</label><select id="post-nama"><option value="">— Pilih nama —</option>${MHS.map(n=>`<option value="${esc(n)}"${n==NAMA?' selected':''}>${esc(tc(n))}</option>`).join('')}</select>
+<label style="margin-top:8px">Status</label><textarea id="post-teks" class="cmt" rows="3" maxlength="500" placeholder="Apa yang ingin kamu bagikan?"></textarea>
+<label style="margin-top:8px">Foto (opsional, maks. 10 MB)</label><input id="post-foto" type="file" accept="image/*">
+<div style="margin-top:10px"><button class="cta" type="button" id="post-kirim" onclick="kirimPostingan()">Posting</button></div>
+<small id="post-status"></small></div>
+${feed.length?feed.map(p=>{const zi=p.img?(IM.push(p.img),IM.length-1):-1;return`<div class="card"><b>${esc(tc(p.n))}</b> <small style="display:inline">${new Date(p.t).toLocaleDateString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small>${p.x?`<div style="white-space:pre-line;margin-top:6px">${esc(p.x)}</div>`:''}${zi>=0?`<img class="pimg" loading="lazy" style="margin-top:8px" src="${esc(p.img)}" alt="Gambar postingan" onclick="zoom(${zi})" onerror="imgGagal(this)">`:''}</div>`}).join(''):'<div class="emp">Belum ada postingan. Jadilah yang pertama!</div>'}
+${POSTS.length>5?`<button class="cta2" onclick="POSTS_ALL=${!POSTS_ALL};draw()">${POSTS_ALL?'Tampilkan lebih sedikit ↑':'Lihat semua postingan ('+POSTS.length+') →'}</button>`:''}</div>`}
+async function kirimPostingan(){
+  const nm=$('#post-nama')?.value||'',tx=$('#post-teks')?.value.trim()||'',fi=$('#post-foto')?.files?.[0];
+  const st=$('#post-status'),btn=$('#post-kirim');
+  const pesan=m=>{if(st)st.textContent=m};
+  if(!nm){pesan('Pilih dulu namamu.');return}
+  if(!tx){pesan('Tulis dulu statusnya.');return}
+  if(fi&&fi.size>10*1024*1024){pesan('Foto maksimal 10 MB.');return}
+  if(btn)btn.disabled=true;pesan('Mengirim…');
+  let imgPath=null;
+  try{
+    if(fi){const ext=(fi.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
+      imgPath='post-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7)+'.'+ext;
+      const up=await sb.storage.from('tugasku-photos').upload(imgPath,fi,{contentType:fi.type||undefined});
+      if(up.error)throw new Error('Unggah foto gagal: '+up.error.message)}
+    const r=await sb.from('posts').insert({class_id:CLS.id,author_name:nm,body:tx,image_path:imgPath}).select('id,author_name,body,image_path,created_at').single();
+    if(r.error)throw new Error(r.error.message);
+    const p=r.data;POSTS.unshift({id:p.id,n:p.author_name,x:p.body||'',img:p.image_path?fotoUrl(p.image_path):'',t:p.created_at});
+    NAMA=nm;sLS('tk_nama',nm);pesan('Terkirim ✓');draw();
+  }catch(e){pesan('Gagal mengirim: '+(e.message||e));if(btn)btn.disabled=false}
+}
+
 function kelas(){IM=[];
 const png=I.filter(x=>/^pengumuman/i.test(x.k));
 const lain=I.filter(x=>!/^pengumuman/i.test(x.k));
@@ -192,9 +234,10 @@ const infoCard=x=>{const zi=x.img?(IM.push(x.img),IM.length-1):-1;return`<div cl
 // Susunan menu Kelas (dari atas): Pengumuman + Info lain, Pengurus, Absensi,
 // Mahasiswa, Kas, Galeri, Kalender Akademik. Tombol pintas di atas mengikuti
 // urutan yang sama, supaya tidak melompat ke bagian yang tidak diduga.
-return`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px">${[['📣','Pengumuman','pengumuman'],['👥','Pengurus','pengurus'],['🙋','Absensi','absen'],['👤','Mahasiswa','mahasiswa'],['💰','Kas','kas'],['🖼️','Galeri','galeri'],['📅','Kalender','kalender']].map(a=>`<button class="card" style="margin:0;padding:10px 4px;text-align:center" onclick="document.getElementById('${a[2]}').scrollIntoView({behavior:'smooth',block:'start'})"><span style="display:block;font-size:22px">${a[0]}</span><small style="display:block;color:var(--ink);font-weight:600">${a[1]}</small></button>`).join('')}</div>`
+return`<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px">${[['📣','Pengumuman','pengumuman'],['📝','Postingan','postingan'],['👥','Pengurus','pengurus'],['🙋','Absensi','absen'],['👤','Mahasiswa','mahasiswa'],['💰','Kas','kas'],['🖼️','Galeri','galeri'],['📅','Kalender','kalender']].map(a=>`<button class="card" style="margin:0;padding:10px 4px;text-align:center" onclick="document.getElementById('${a[2]}').scrollIntoView({behavior:'smooth',block:'start'})"><span style="display:block;font-size:22px">${a[0]}</span><small style="display:block;color:var(--ink);font-weight:600">${a[1]}</small></button>`).join('')}</div>`
 +(png.length?`<div id="pengumuman"><h2>Pengumuman</h2>`+png.map(infoCard).join('')+`</div>`:'')
 +(lain.length?`<h2>Info lain</h2>`+lain.map(infoCard).join(''):'')
++postSec()
 +`<div id="pengurus">${orgCard()}</div>`
 +`<div id="absen"><h2>Absensi</h2>${absen()}</div>`
 +`<div id="mahasiswa">${mhsList()}</div>`
@@ -252,7 +295,7 @@ async function load(){
     // Semua tabel lain WHERE class_id = id kelas itu.
     // academic_calendar dibaca tanpa filter class (class_id NULL = semua kelas).
     // Kolom disebut eksplisit — TIDAK ada SELECT * dan TIDAK ada kolom whatsapp.
-    const[cr,st,of,le,ta,ma,wk,ac,an,ka,ph]=await Promise.all([
+    const[cr,st,of,le,ta,ma,wk,ac,an,ka,ph,po]=await Promise.all([
       sb.from('courses').select('id,name,sks,group_no,emoji,sort_order').eq('class_id',cid).order('sort_order'),
       sb.from('students').select('id,name,sort_order').eq('class_id',cid).order('sort_order'),
       sb.from('officers').select('id,role,name,color,sort_order').eq('class_id',cid).order('sort_order'),
@@ -263,9 +306,10 @@ async function load(){
       sb.from('academic_calendar').select('id,start_date,end_date,category,title').order('start_date'),
       sb.from('announcements').select('id,category,title,body,image_url,published_at').eq('class_id',cid).order('published_at',{ascending:false}),
       sb.from('cash_entries').select('id,entry_date,name,amount,direction,note').eq('class_id',cid).order('entry_date'),
-      sb.from('photos').select('id,slot,storage_path,caption,sort_order').eq('class_id',cid).order('sort_order')
+      sb.from('photos').select('id,slot,storage_path,caption,sort_order').eq('class_id',cid).order('sort_order'),
+      sb.from('posts').select('id,author_name,body,image_path,created_at').eq('class_id',cid).order('created_at',{ascending:false}).limit(50)
     ]);
-    const buruk=[cr,st,of,le,ta,ma,wk,ac,an,ka,ph].find(r=>r.error);
+    const buruk=[cr,st,of,le,ta,ma,wk,ac,an,ka,ph,po].find(r=>r.error);
     if(buruk)throw buruk.error;
 
     C=(cr.data||[]).map((a,i)=>({i:i,id:a.id,n:samakanMatkul(a.name),s:a.sks,k:a.group_no,e:a.emoji||'📚'}));
@@ -289,6 +333,8 @@ async function load(){
     const heroRow=phRows.find(r=>r.slot=='hero');
     const galRows=phRows.filter(r=>/^galeri/.test(r.slot));
     SEED={k:'Galeri',t:'Foto kelas '+CLS.code,x:'Kenangan bersama teman-teman kelas.',hero:heroRow?fotoUrl(heroRow.storage_path):'',f:galRows.map(r=>{const u=fotoUrl(r.storage_path);return{s:u,b:u,cap:r.caption||''}})};
+    // Postingan kelas (feed seperti sosmed), terbaru dulu.
+    POSTS=(po.data||[]).map(r=>({id:r.id,n:r.author_name,x:r.body||'',img:r.image_path?fotoUrl(r.image_path):'',t:r.created_at}));
 
     // Hitung mundur UAS/UTS dari kalender akademik kategori 'u'.
     HM=AK.filter(e=>e[2]=='u'&&e[1]).map(e=>{const lbl=/uas/i.test(e[3])?'UAS':/uts/i.test(e[3])?'UTS':e[3];return[lbl,e[0],rngLbl(e[0],e[1])]});

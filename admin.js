@@ -54,7 +54,7 @@ async function bukaApp(){
 }
 
 // --- Menu ---
-const MENU=[['tugas','Tugas'],['jadwal','Jadwal pekan'],['matkul','Matkul'],['dosen','Dosen'],['materi','Modul & Link'],['pengumuman','Pengumuman'],['kas','Kas'],['pengurus','Pengurus'],['mahasiswa','Mahasiswa'],['foto','Foto'],['absensi','Absensi'],['akun','Akun'],['aktivitas','Aktivitas']];
+const MENU=[['tugas','Tugas'],['jadwal','Jadwal pekan'],['matkul','Matkul'],['dosen','Dosen'],['materi','Modul & Link'],['pengumuman','Pengumuman'],['postingan','Postingan'],['kas','Kas'],['pengurus','Pengurus'],['mahasiswa','Mahasiswa'],['foto','Foto'],['absensi','Absensi'],['akun','Akun'],['aktivitas','Aktivitas']];
 function renderMenu(){$('#menu').innerHTML=MENU.map(m=>`<button class="${SECTION==m[0]?'on':''}" onclick="SECTION='${m[0]}';EDIT={};renderMenu();renderSection()">${m[1]}</button>`).join('')}
 
 // --- Util form ---
@@ -88,6 +88,7 @@ async function renderSection(){
   if(SECTION=='dosen')return secDosen(v);
   if(SECTION=='materi')return secMateri(v);
   if(SECTION=='pengumuman')return secPengumuman(v);
+  if(SECTION=='postingan')return secPostingan(v);
   if(SECTION=='kas')return secKas(v);
   if(SECTION=='pengurus')return secPengurus(v);
   if(SECTION=='mahasiswa')return secMahasiswa(v);
@@ -204,6 +205,18 @@ async function secMateri(v){
 }
 
 // --- Pengumuman ---
+// --- Postingan (moderasi feed kelas, kembali 9 Des 2026) ---
+// Teman sekelas posting dari situs publik; di sini admin hanya
+// melihat + menghapus postingan yang tidak pantas. Hapus baris
+// postingan saja — file fotonya tertinggal di bucket (keterbatasan
+// Storage yang sama seperti foto: remove() ditolak untuk admin).
+async function secPostingan(v){
+  const{data,error}=await sb.from('posts').select('id,author_name,body,image_path,created_at').eq('class_id',CID).order('created_at',{ascending:false});
+  if(error){v.innerHTML='<div class="card err">Gagal memuat postingan: '+esc(error.message)+'</div>';return}
+  v.innerHTML=`<h2>Postingan kelas</h2><small style="margin-bottom:10px">Feed status teman sekelas (seperti sosmed). Posting baru dibuat dari situs publik; di sini admin hanya menghapus yang tidak pantas.</small>
+  ${(data||[]).map(p=>`<div class="row"><div><b>${esc(p.author_name)}</b><small>${new Date(p.created_at).toLocaleDateString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}${p.body?' · '+esc(p.body.slice(0,80))+(p.body.length>80?'…':''):''}</small>${p.image_path?`<img class="thumb" style="margin-top:8px" src="${esc(fotoUrl(p.image_path))}" alt="Foto postingan" onerror="this.style.display='none'">`:''}</div>${tombolHapus('posts',p.id,'hapus postingan',p.author_name)}</div>`).join('')||'<div class="emp">Belum ada postingan.</div>'}`;
+}
+
 async function secPengumuman(v){
   const{data,error}=await sb.from('announcements').select('id,category,title,body,image_url,published_at').eq('class_id',CID).order('published_at',{ascending:false});
   if(error){v.innerHTML='<div class="card err">Gagal memuat pengumuman: '+esc(error.message)+'</div>';return}
