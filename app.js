@@ -41,7 +41,7 @@ const imgGagal=el=>{const d=document.createElement('div');d.className='ph';d.tex
 const samakanMatkul=n=>/^pengantar komunikasi visual$/i.test(String(n||'').trim())?'Pengantar Komunikasi & Visual':n;
 
 // --- State data (diisi dari Supabase) ---
-let CLS=null,C=[],W=[],T=[],L=[],DS=[],KS=[],I=[],ORG=null,SEED=null,AK=[],MS=[],HM=[],SEM=null,MHS=[],POSTS=[];
+let CLS=null,C=[],W=[],T=[],L=[],DS=[],KS=[],I=[],ORG=null,SEED=null,AK=[],MS=[],HM=[],SEM=null,MHS=[],POSTS=[],KOM=[],ABS=[];
 let POSTS_ALL=false;
 let courseById={};
 let tab='home',fk=0,fj='',fc='',er=0,sq='',mg=1,mc=-1,ts='a',tj='',tm='',tp=0,fl='';
@@ -178,7 +178,24 @@ function kasToggle(){const l=$('#kas-list'),b=$('#kas-toggle');if(!l)return;cons
 // --- Absensi KHUSUS ADMIN (9 Des 2026): mahasiswa tidak lagi mengisi
 // sendiri di situs. Absensi dicatat pengurus lewat halaman admin
 // (nama + hadir/sakit/izin + bukti). Di sini hanya pengumuman singkat.
-function absen(){return'<small style="margin-bottom:10px">Absensi kelas dicatat oleh pengurus (Ketua / Wakil / Sekretaris) lewat halaman admin. Bila kamu sakit atau izin, kirim bukti ke pengurus kelas.</small><div class="card">Daftar hadir dikelola pengurus kelas.</div>'}
+// --- Absensi: laporan publik (Arif, 9 Des 16:53) — semua bisa melihat
+// rekapnya. Bukti sakit/izin TIDAK pernah ditampilkan di sini; bukti
+// hanya bisa dibuka pengurus lewat halaman admin.
+function absen(){
+  const perTgl={};ABS.forEach(a=>{const g=perTgl[a.d]||(perTgl[a.d]={h:0,s:0,iz:0});if(a.s=='hadir')g.h++;else if(a.s=='sakit')g.s++;else g.iz++});
+  const tgls=Object.keys(perTgl).sort().reverse();
+  const ket='<small style="margin-bottom:10px">Absensi dicatat oleh pengurus (Ketua / Wakil / Sekretaris) lewat halaman admin. Kalau kamu sakit atau izin, kirim buktinya ke pengurus kelas.</small>';
+  if(!tgls.length)return ket+'<div class="card">Belum ada absensi tercatat.</div>';
+  const perMhs={};MHS.forEach(n=>perMhs[n]={h:0,s:0,iz:0});
+  ABS.forEach(a=>{const p=perMhs[a.n];if(p){if(a.s=='hadir')p.h++;else if(a.s=='sakit')p.s++;else p.iz++}});
+  return ket
+  +'<div class="card"><b>Rekap per tanggal</b><div style="margin-top:8px">'
+  +tgls.map(t=>{const g=perTgl[t],tot=g.h+g.s+g.iz;return`<div class="row"><div><b>${F(D(t))}</b><small>${g.h} hadir · ${g.s} sakit · ${g.iz} izin — tercatat ${tot} dari ${MHS.length}</small></div></div>`}).join('')
+  +'</div></div>'
+  +'<div class="card"><b>Rekap per mahasiswa</b><div style="margin-top:8px">'
+  +MHS.map(n=>{const p=perMhs[n],tt=p.h+p.s+p.iz;return`<div class="row"><div><b>${esc(tc(n))}</b><small>Hadir ${p.h} · Sakit ${p.s} · Izin ${p.iz} · Tidak tercatat ${tgls.length-tt}</small></div></div>`}).join('')
+  +'</div></div>';
+}
 
 // --- Kelas: pengurus, pengumuman, galeri, absensi, mahasiswa, kas ---
 // (Dulu "Info kelas" di situs lama; kini jadi tampilan sendiri.)
@@ -197,17 +214,35 @@ function filterMhs(v){mhsQ=v;const el=document.getElementById('mhs-list');if(el)
 // bisa posting status (teks + foto opsional). Nama pengirim dipilih dari
 // daftar mahasiswa dan diingat per-perangkat. Hapus postingan hanya
 // lewat panel admin (menu Postingan) — anon tidak boleh menghapus.
+// --- Postingan kelas (feed seperti sosmed, kembali 9 Des 2026) ---
+// Fitur situs lama yang hilang saat migrasi ke Supabase: teman sekelas
+// bisa posting status (teks + foto opsional) dan berkomentar. Nama TIDAK
+// ditanya di formulir (Arif, 9 Des 16:53): nama diambil otomatis dari
+// yang sudah dipilih sekali di perangkat ini. Hapus postingan hanya
+// lewat panel admin (menu Postingan) — anon tidak boleh menghapus.
 function postSec(){const feed=POSTS_ALL?POSTS:POSTS.slice(0,5);
+const namaPicker=NAMA
+?`<div style="margin-top:8px">Posting sebagai <b>${esc(tc(NAMA))}</b> <button class="cta2" type="button" onclick="gantiNamaPost()">Ganti</button></div>`
+:`<label style="margin-top:8px">Nama (pilih sekali saja — selanjutnya otomatis)</label><select id="post-nama"><option value="">— Pilih nama —</option>${MHS.map(n=>`<option value="${esc(n)}">${esc(tc(n))}</option>`).join('')}</select>`;
 return`<div id="postingan"><h2>Postingan kelas</h2><div class="card"><b>📝 Buat postingan</b>
-<label style="margin-top:8px">Nama</label><select id="post-nama"><option value="">— Pilih nama —</option>${MHS.map(n=>`<option value="${esc(n)}"${n==NAMA?' selected':''}>${esc(tc(n))}</option>`).join('')}</select>
+${namaPicker}
 <label style="margin-top:8px">Status</label><textarea id="post-teks" class="cmt" rows="3" maxlength="500" placeholder="Apa yang ingin kamu bagikan?"></textarea>
 <label style="margin-top:8px">Foto (opsional, maks. 10 MB)</label><input id="post-foto" type="file" accept="image/*">
 <div style="margin-top:10px"><button class="cta" type="button" id="post-kirim" onclick="kirimPostingan()">Posting</button></div>
 <small id="post-status"></small></div>
-${feed.length?feed.map(p=>{const zi=p.img?(IM.push(p.img),IM.length-1):-1;return`<div class="card"><b>${esc(tc(p.n))}</b> <small style="display:inline">${new Date(p.t).toLocaleDateString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small>${p.x?`<div style="white-space:pre-line;margin-top:6px">${esc(p.x)}</div>`:''}${zi>=0?`<img class="pimg" loading="lazy" style="margin-top:8px" src="${esc(p.img)}" alt="Gambar postingan" onclick="zoom(${zi})" onerror="imgGagal(this)">`:''}</div>`}).join(''):'<div class="emp">Belum ada postingan. Jadilah yang pertama!</div>'}
+${feed.length?feed.map(p=>{const zi=p.img?(IM.push(p.img),IM.length-1):-1;const cs=KOM.filter(c=>c.p==p.id);return`<div class="card"><b>${esc(tc(p.n))}</b> <small style="display:inline">${new Date(p.t).toLocaleDateString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small>${p.x?`<div style="white-space:pre-line;margin-top:6px">${esc(p.x)}</div>`:''}${zi>=0?`<img class="pimg" loading="lazy" style="margin-top:8px" src="${esc(p.img)}" alt="Gambar postingan" onclick="zoom(${zi})" onerror="imgGagal(this)">`:''}<div class="cm" style="margin-top:8px">${cs.map(c=>`<div style="margin-bottom:6px"><b>${esc(tc(c.n))}</b> <small style="display:inline">${new Date(c.t).toLocaleDateString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</small><div>${esc(c.x)}</div></div>`).join('')}</div><div style="display:flex;gap:6px;margin-top:8px"><input class="cmt" id="cm-${p.id}" style="margin-top:0;flex:1" placeholder="Tulis komentar…" maxlength="300"><button class="cta2" type="button" onclick="kirimKomentar('${p.id}')">Kirim</button></div></div>`}).join(''):'<div class="emp">Belum ada postingan. Jadilah yang pertama!</div>'}
 ${POSTS.length>5?`<button class="cta2" onclick="POSTS_ALL=${!POSTS_ALL};draw()">${POSTS_ALL?'Tampilkan lebih sedikit ↑':'Lihat semua postingan ('+POSTS.length+') →'}</button>`:''}</div>`}
+function gantiNamaPost(){NAMA='';sLS('tk_nama','');draw()}
+async function kirimKomentar(pid){
+  const inp=$('#cm-'+pid),tx=inp?.value.trim()||'';
+  if(!NAMA){const st=$('#post-status');if(st)st.textContent='Pilih dulu namamu di formulir postingan di atas (sekali saja).';document.getElementById('postingan')?.scrollIntoView();return}
+  if(!tx)return;
+  const r=await sb.from('comments').insert({class_id:CLS.id,post_id:pid,author_name:NAMA,body:tx}).select('id,post_id,author_name,body,created_at').single();
+  if(r.error){alert('Gagal mengirim komentar: '+r.error.message);return}
+  const c=r.data;KOM.push({id:c.id,p:c.post_id,n:c.author_name,x:c.body||'',t:c.created_at});draw();
+}
 async function kirimPostingan(){
-  const nm=$('#post-nama')?.value||'',tx=$('#post-teks')?.value.trim()||'',fi=$('#post-foto')?.files?.[0];
+  const nm=NAMA||$('#post-nama')?.value||'',tx=$('#post-teks')?.value.trim()||'',fi=$('#post-foto')?.files?.[0];
   const st=$('#post-status'),btn=$('#post-kirim');
   const pesan=m=>{if(st)st.textContent=m};
   if(!nm){pesan('Pilih dulu namamu.');return}
@@ -295,7 +330,7 @@ async function load(){
     // Semua tabel lain WHERE class_id = id kelas itu.
     // academic_calendar dibaca tanpa filter class (class_id NULL = semua kelas).
     // Kolom disebut eksplisit — TIDAK ada SELECT * dan TIDAK ada kolom whatsapp.
-    const[cr,st,of,le,ta,ma,wk,ac,an,ka,ph,po]=await Promise.all([
+    const[cr,st,of,le,ta,ma,wk,ac,an,ka,ph,po,ko,at]=await Promise.all([
       sb.from('courses').select('id,name,sks,group_no,emoji,sort_order').eq('class_id',cid).order('sort_order'),
       sb.from('students').select('id,name,sort_order').eq('class_id',cid).order('sort_order'),
       sb.from('officers').select('id,role,name,color,sort_order').eq('class_id',cid).order('sort_order'),
@@ -307,9 +342,11 @@ async function load(){
       sb.from('announcements').select('id,category,title,body,image_url,published_at').eq('class_id',cid).order('published_at',{ascending:false}),
       sb.from('cash_entries').select('id,entry_date,name,amount,direction,note').eq('class_id',cid).order('entry_date'),
       sb.from('photos').select('id,slot,storage_path,caption,sort_order').eq('class_id',cid).order('sort_order'),
-      sb.from('posts').select('id,author_name,body,image_path,created_at').eq('class_id',cid).order('created_at',{ascending:false}).limit(50)
+      sb.from('posts').select('id,author_name,body,image_path,created_at').eq('class_id',cid).order('created_at',{ascending:false}).limit(50),
+      sb.from('comments').select('id,post_id,author_name,body,created_at').eq('class_id',cid).order('created_at'),
+      sb.from('attendance').select('id,att_date,student_name,status').eq('class_id',cid).order('att_date',{ascending:false})
     ]);
-    const buruk=[cr,st,of,le,ta,ma,wk,ac,an,ka,ph,po].find(r=>r.error);
+    const buruk=[cr,st,of,le,ta,ma,wk,ac,an,ka,ph,po,ko,at].find(r=>r.error);
     if(buruk)throw buruk.error;
 
     C=(cr.data||[]).map((a,i)=>({i:i,id:a.id,n:samakanMatkul(a.name),s:a.sks,k:a.group_no,e:a.emoji||'📚'}));
@@ -335,6 +372,9 @@ async function load(){
     SEED={k:'Galeri',t:'Foto kelas '+CLS.code,x:'Kenangan bersama teman-teman kelas.',hero:heroRow?fotoUrl(heroRow.storage_path):'',f:galRows.map(r=>{const u=fotoUrl(r.storage_path);return{s:u,b:u,cap:r.caption||''}})};
     // Postingan kelas (feed seperti sosmed), terbaru dulu.
     POSTS=(po.data||[]).map(r=>({id:r.id,n:r.author_name,x:r.body||'',img:r.image_path?fotoUrl(r.image_path):'',t:r.created_at}));
+    // Komentar postingan + absensi (rekap publik, tanpa bukti).
+    KOM=(ko.data||[]).map(r=>({id:r.id,p:r.post_id,n:r.author_name,x:r.body||'',t:r.created_at}));
+    ABS=(at.data||[]).map(r=>({d:r.att_date,n:r.student_name,s:r.status}));
 
     // Hitung mundur UAS/UTS dari kalender akademik kategori 'u'.
     HM=AK.filter(e=>e[2]=='u'&&e[1]).map(e=>{const lbl=/uas/i.test(e[3])?'UAS':/uts/i.test(e[3])?'UTS':e[3];return[lbl,e[0],rngLbl(e[0],e[1])]});
