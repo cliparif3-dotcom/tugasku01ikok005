@@ -20,7 +20,7 @@ const TERKONFIGURASI=typeof SUPABASE_URL==='string'&&SUPABASE_URL&&!SUPABASE_URL
 let sb=null;
 if(TERKONFIGURASI&&window.supabase)sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 
-let CID=null,USER=null,ROLE='',COURSES=[],SECTION='tugas',EDIT={},ABSEN_TGL='';
+let CID=null,USER=null,ROLE='',COURSES=[],SECTION='tugas',EDIT={},ABSEN_TGL='',ABSEN_MK='';
 const BUCKET='tugasku-photos';
 // Nama matkul disamakan dengan config.js lama (perbaikan audit K1).
 const samakanMatkul=n=>/^pengantar komunikasi visual$/i.test(String(n||'').trim())?'Pengantar Komunikasi & Visual':n;
@@ -316,15 +316,61 @@ async function hapusFoto(id,path,slot){if(!confirm('Hapus foto '+slot+'?'))retur
   await catat('hapus foto',slot);ok('Foto '+slot+' dihapus.');renderSection();
 }
 
-// --- Absensi (tabel attendance; diisi mahasiswa lewat form di situs) ---
+// --- Absensi KHUSUS ADMIN (9 Des 2026): pengurus mencatat hadir/sakit/
+// izin per mahasiswa + bukti (file/gambar, tanpa batas MB) untuk sakit/izin.
+// Bukti disimpan di bucket privat tugasku-absensi; dibaca lewat signed URL.
+// File bukti lama yang terganti/dihapus barisnya dibiarkan di bucket
+// (remove() Storage ditolak untuk admin — sama seperti foto).
+async function lihatBukti(path){const{data,error}=await sb.storage.from('tugasku-absensi').createSignedUrl(path,3600);
+  if(error){gagal('buka bukti',error.message);return}
+  window.open(data.signedUrl,'_blank')}
+async function tandaiSemuaHadir(){if(!confirm('Tandai semua mahasiswa yang belum tercatat sebagai HADIR untuk mata kuliah ini?'))return;
+  const tgl=ABSEN_TGL||hariIni();const mk=ABSEN_MK||((COURSES[0]||{}).id||'');if(!mk)return;
+  const{data:sts}=await sb.from('students').select('name').eq('class_id',CID);
+  const{data:ada}=await sb.from('attendance').select('student_name').eq('class_id',CID).eq('att_date',tgl).eq('course_id',mk);
+  const sudah=new Set((ada||[]).map(x=>x.student_name));
+  const cn=(COURSES.find(c=>c.id==mk)||{}).n||'';
+  const rows=(sts||[]).filter(s=>!sudah.has(s.name)).map(s=>({class_id:CID,att_date:tgl,student_name:s.name,course_id:mk,course_name:cn,meeting:null,status:'hadir',proof_path:null}));
+  if(!rows.length){ok('Semua mahasiswa sudah tercatat untuk mata kuliah ini.');return}
+  const r=await sb.from('attendance').insert(rows);
+  if(r.error){gagal('tandai semua hadir',r.error.message);return}
+  await catat('tandai semua hadir',rows.length+' mahasiswa — '+cn);ok(rows.length+' mahasiswa ditandai hadir.');renderSection()}
 async function secAbsensi(v){
   const tgl=ABSEN_TGL||hariIni();
-  const{data,error}=await sb.from('attendance').select('id,att_date,student_name,course_id,course_name,meeting,created_at').eq('class_id',CID).eq('att_date',tgl).order('created_at');
+  const mk=ABSEN_MK||((COURSES[0]||{}).id||'');
+  if(!mk){v.innerHTML='<div class="card err">Belum ada mata kuliah. Isi dulu menu Matkul.</div>';return}
+  const{data:sts,error:e0}=await sb.from('students').select('id,name').eq('class_id',CID).order('sort_order');
+  if(e0){v.innerHTML='<div class="card err">Gagal memuat mahasiswa: '+esc(e0.message)+'</div>';return}
+  const{data,error}=await sb.from('attendance').select('id,att_date,student_name,course_id,course_name,meeting,status,proof_path,created_at').eq('class_id',CID).eq('att_date',tgl).eq('course_id',mk).order('student_name');
   if(error){v.innerHTML='<div class="card err">Gagal memuat absensi: '+esc(error.message)+'</div>';return}
-  v.innerHTML=`<h2>Absensi</h2><small style="margin-bottom:10px">Daftar mahasiswa yang sudah absen lewat form di situs. Satu nama tercatat 1x per mata kuliah per hari.</small>
-  <div class="card"><label>Tanggal</label><input type="date" value="${esc(tgl)}" onchange="ABSEN_TGL=this.value;renderSection()"></div>
-  <div class="card big"><b>${(data||[]).length} hadir</b><small>${F(tgl)}</small></div>
-  ${(data||[]).map(a=>`<div class="row"><div><b>${esc(a.student_name)}</b><small>${esc(a.course_name||'')} ${a.meeting?'· Pert. '+esc(a.meeting):''} · ${new Date(a.created_at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}</small></div>${tombolHapus('attendance',a.id,'hapus absen',a.student_name)}</div>`).join('')||'<div class="emp">Belum ada yang absen pada tanggal ini.</div>'}`;
+  const cn=(COURSES.find(c=>c.id==mk)||{}).n||'';
+  const h=(data||[]).filter(x=>x.status=='hadir').length,s=(data||[]).filter(x=>x.status=='sakit').length,iz=(data||[]).filter(x=>x.status=='izin').length;
+  const badge=st=>st=='hadir'?'<span class="pill" style="background:#4CB878">Hadir</span>':st=='sakit'?'<span class="pill" style="background:#E5383B">Sakit</span>':'<span class="pill" style="background:#2F6FED">Izin</span>';
+  v.innerHTML=`<h2>Absensi (khusus admin)</h2><small style="margin-bottom:10px">Pengurus mencatat kehadiran tiap mahasiswa. Bukti (foto/surat) wajib untuk Sakit/Izin — tanpa batas ukuran file.</small>
+  <div class="card"><div class="grid2"><div><label>Tanggal</label><input type="date" value="${esc(tgl)}" onchange="ABSEN_TGL=this.value;renderSection()"></div><div><label>Mata kuliah</label><select onchange="ABSEN_MK=this.value;renderSection()">${COURSES.map(c=>`<option value="${c.id}" ${c.id==mk?'selected':''}>${esc(c.n)}</option>`).join('')}</select></div></div>
+  <div style="margin-top:12px"><b>${esc(cn)}</b> · ${F(tgl)} — <b>${h} hadir · ${s} sakit · ${iz} izin</b> <button class="cta2" type="button" onclick="tandaiSemuaHadir()">Tandai semua hadir</button></div></div>
+  <div class="card"><b>Catat absen</b><form id="f-absen"><div class="grid2"><div><label>Nama</label><select name="nama" required><option value="">— Pilih mahasiswa —</option>${(sts||[]).map(x=>`<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('')}</select></div><div><label>Status</label><select name="status"><option value="hadir">Hadir</option><option value="sakit">Sakit</option><option value="izin">Izin</option></select></div></div>
+  <label>Bukti (wajib bila Sakit/Izin — foto/surat, tanpa batas MB)</label><input name="file" type="file" accept="image/*,.pdf,.doc,.docx">
+  <div style="margin-top:12px"><button class="cta" type="submit">Simpan absen</button></div></form></div>
+  ${(data||[]).map(a=>`<div class="row"><div><b>${esc(a.student_name)}</b> ${badge(a.status)}<small>${esc(a.course_name||'')}${a.meeting?' · Pert. '+esc(a.meeting):''} · ${new Date(a.created_at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}</small></div>${a.proof_path?`<button class="cta2" type="button" onclick="lihatBukti('${esc(a.proof_path)}')">Lihat bukti</button>`:''} ${tombolHapus('attendance',a.id,'hapus absen',a.student_name)}</div>`).join('')||'<div class="emp">Belum ada absen untuk mata kuliah ini pada tanggal ini.</div>'}`;
+  $('#f-absen').addEventListener('submit',async ev=>{ev.preventDefault();const fd=new FormData(ev.target);
+    const nm=fd.get('nama'),st=fd.get('status'),file=fd.get('file');
+    const lama=(data||[]).find(x=>x.student_name==nm);
+    let proof=lama?lama.proof_path:null;
+    if(st!='hadir'&&!(file&&file.size)&&!proof){gagal('simpan absen','Bukti wajib diunggah untuk Sakit/Izin.');return}
+    if(file&&file.size){
+      const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
+      const stamp=Date.now().toString(36);
+      const path='bukti/'+tgl+'/'+String(nm).replace(/[^A-Z0-9]+/gi,'-')+'-'+stamp+'.'+ext;
+      const up=await sb.storage.from('tugasku-absensi').upload(path,file,{contentType:file.type||undefined});
+      if(up.error){gagal('unggah bukti',up.error.message);return}
+      proof=path;
+    }
+    if(st=='hadir')proof=null;
+    const r=await sb.from('attendance').upsert({class_id:CID,att_date:tgl,student_name:nm,course_id:mk,course_name:cn,meeting:null,status:st,proof_path:proof},{onConflict:'class_id,att_date,student_name,course_id'});
+    if(r.error){gagal('simpan absen',r.error.message);return}
+    await catat('simpan absen',nm+' — '+st+' ('+cn+')');ok('Absen '+nm+' tersimpan ('+st+').');renderSection();
+  });
 }
 
 // --- Akun ---

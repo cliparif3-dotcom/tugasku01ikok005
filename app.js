@@ -11,7 +11,6 @@
 // ============================================================
 const $=s=>document.querySelector(s);
 const D=s=>new Date(s+'T00:00:00'),A=(d,n)=>new Date(d.getTime()+n*864e5),F=d=>d.toLocaleDateString('id-ID',{day:'numeric',month:'short'}),FL=d=>d.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'short'});
-const dstr=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const td=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())};
 const esc=s=>String(s??'').replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
@@ -42,7 +41,7 @@ const imgGagal=el=>{const d=document.createElement('div');d.className='ph';d.tex
 const samakanMatkul=n=>/^pengantar komunikasi visual$/i.test(String(n||'').trim())?'Pengantar Komunikasi & Visual':n;
 
 // --- State data (diisi dari Supabase) ---
-let CLS=null,C=[],W=[],T=[],L=[],DS=[],KS=[],I=[],ORG=null,SEED=null,AK=[],MS=[],HM=[],SEM=null,MHS=[],AT=[];
+let CLS=null,C=[],W=[],T=[],L=[],DS=[],KS=[],I=[],ORG=null,SEED=null,AK=[],MS=[],HM=[],SEM=null,MHS=[];
 let courseById={};
 let tab='home',fk=0,fj='',fc='',er=0,sq='',mg=1,mc=-1,ts='a',tj='',tm='',tp=0,fl='';
 let ki=0,ks0='',mb=0,BM=[],CN={},sd=new Set(),mhsQ='';
@@ -169,29 +168,10 @@ const akCard=()=>{const t=iso(td()),up=AK.filter(e=>(e[1]||e[0])>=t).sort((a,b)=
 function kas(){let a=0,b=0;KS.forEach(x=>{a+=x.i;b+=x.o});
 return`<div class="card big"><small>Saldo kas kelas</small><b>${rp(a-b)}</b><small>Masuk ${rp(a)} · Keluar ${rp(b)}</small></div>`+(KS.length?[...KS].reverse().slice(0,30).map(x=>`<div class="tk"><div><b>${esc(x.k)}</b><small>${x.dt?FL(D(x.dt)):''}</small></div><span class="pill" style="background:${x.i?'var(--k2)':'var(--red)'}">${x.i?'+ '+rp(x.i):'- '+rp(x.o)}</span></div>`).join(''):'<div class="emp">Belum ada catatan kas.</div>')}
 
-// --- Absensi bawaan situs (tabel attendance; 1 nama = 1x per matkul per hari) ---
-// Form luar (materials kind 'Absen') tetap ditampilkan di bawah bila ada.
-function absenListHtml(){const l=AT||[];return l.length?l.map(x=>`<div class="ab"><span>${esc(tc(x.n))} · ${esc(x.cn||'Mata kuliah')}${x.mt?' · Pert. '+esc(x.mt):''}</span><small>${x.jam?x.jam.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}):''}</small></div>`).join(''):'<div class="emp">Belum ada yang absen hari ini.</div>'}
-async function kirimAbsen(ev){ev.preventDefault();const f=ev.target,fd=new FormData(f);
-const nm=fd.get('nama'),cid2=fd.get('course_id');
-const msg=document.getElementById('absen-msg');if(msg)msg.innerHTML='';
-if(!nm||!cid2){if(msg)msg.innerHTML='<div class="card err">Pilih nama dan mata kuliah dulu.</div>';return false}
-const c=C.find(x=>x.id==cid2);const w=cw();const pr=w?cell(c,w).l.join(','):'';
-const r=await sb.from('attendance').insert({class_id:CLS.id,att_date:dstr(td()),student_name:nm,course_id:cid2,course_name:c?c.n:'',meeting:pr||null});
-if(r.error){if(msg)msg.innerHTML='<div class="card '+(r.error.code=='23505'?'warn':'err')+'">'+(r.error.code=='23505'?'Nama ini sudah absen untuk mata kuliah ini hari ini.':'Gagal mengirim absen: '+esc(r.error.message))+'</div>';return false}
-const{data}=await sb.from('attendance').select('id,att_date,student_name,course_id,course_name,meeting,created_at').eq('class_id',CLS.id).eq('att_date',dstr(td())).order('created_at');
-AT=(data||[]).map(x=>({id:x.id,n:x.student_name,cn:x.course_name||'',mt:x.meeting||'',jam:new Date(x.created_at)}));
-const el=document.getElementById('absen-list');if(el)el.innerHTML=absenListHtml();
-const j=document.getElementById('absen-judul');if(j)j.textContent='Sudah absen hari ini ('+AT.length+')';
-if(msg)msg.innerHTML='<div class="card ok">Absen terkirim. Terima kasih!</div>';f.reset();return false}
-function absen(){const w=cw(),A=L.filter(x=>x.tp=='A');
-const tatap=w?C.filter(c=>cell(c,w).l.length):C;
-let h='<small style="margin-bottom:10px">Absen langsung di situs ini: pilih namamu dan mata kuliah yang sedang tatap muka, lalu kirim. Absen resmi tetap mengikuti dosen atau kampus.</small>';
-if(!tatap.length){h+='<div class="card">Tidak ada kuliah tatap muka hari ini.</div>'}
-else{h+=`<div class="card"><b>Isi absen hari ini (${FL(td())})</b><form onsubmit="return kirimAbsen(event)"><label style="display:block;font-weight:600;font-size:13px;margin:10px 0 3px">Nama</label><select class="sel" name="nama" required><option value="">— Pilih namamu —</option>${MHS.map(n=>`<option value="${esc(n)}">${esc(tc(n))}</option>`).join('')}</select><label style="display:block;font-weight:600;font-size:13px;margin:10px 0 3px">Mata kuliah</label><select class="sel" name="course_id" required><option value="">— Pilih mata kuliah —</option>${tatap.map(c=>`<option value="${c.id}">${esc(c.e+' '+c.n)}</option>`).join('')}</select><div style="margin-top:12px"><button class="cta" type="submit">Kirim absen</button></div></form><div id="absen-msg" style="margin-top:10px"></div></div>`}
-h+=`<h2 id="absen-judul" style="margin-top:14px">Sudah absen hari ini (${AT.length})</h2><div id="absen-list">${absenListHtml()}</div>`;
-if(A.length)h+='<h2 style="margin-top:14px">Form absen luar</h2>'+A.map(a=>`<div class="tk"><div><b>${esc(a.t)}</b><small>${esc(a.cn||'')}</small></div><a class="go" href="${esc(a.u)}" target="_blank" rel="noopener">Isi absen</a></div>`).join('');
-return h}
+// --- Absensi KHUSUS ADMIN (9 Des 2026): mahasiswa tidak lagi mengisi
+// sendiri di situs. Absensi dicatat pengurus lewat halaman admin
+// (nama + hadir/sakit/izin + bukti). Di sini hanya pengumuman singkat.
+function absen(){return'<small style="margin-bottom:10px">Absensi kelas dicatat oleh pengurus (Ketua / Wakil / Sekretaris) lewat halaman admin. Bila kamu sakit atau izin, kirim bukti ke pengurus kelas.</small><div class="card">Daftar hadir dikelola pengurus kelas.</div>'}
 
 // --- Kelas: pengurus, pengumuman, galeri, absensi, mahasiswa, kas ---
 // (Dulu "Info kelas" di situs lama; kini jadi tampilan sendiri.)
@@ -269,7 +249,7 @@ async function load(){
     // Semua tabel lain WHERE class_id = id kelas itu.
     // academic_calendar dibaca tanpa filter class (class_id NULL = semua kelas).
     // Kolom disebut eksplisit — TIDAK ada SELECT * dan TIDAK ada kolom whatsapp.
-    const[cr,st,of,le,ta,ma,wk,ac,an,ka,ph,at]=await Promise.all([
+    const[cr,st,of,le,ta,ma,wk,ac,an,ka,ph]=await Promise.all([
       sb.from('courses').select('id,name,sks,group_no,emoji,sort_order').eq('class_id',cid).order('sort_order'),
       sb.from('students').select('id,name,sort_order').eq('class_id',cid).order('sort_order'),
       sb.from('officers').select('id,role,name,color,sort_order').eq('class_id',cid).order('sort_order'),
@@ -280,10 +260,9 @@ async function load(){
       sb.from('academic_calendar').select('id,start_date,end_date,category,title').order('start_date'),
       sb.from('announcements').select('id,category,title,body,image_url,published_at').eq('class_id',cid).order('published_at',{ascending:false}),
       sb.from('cash_entries').select('id,entry_date,name,amount,direction,note').eq('class_id',cid).order('entry_date'),
-      sb.from('photos').select('id,slot,storage_path,caption,sort_order').eq('class_id',cid).order('sort_order'),
-      sb.from('attendance').select('id,att_date,student_name,course_id,course_name,meeting,created_at').eq('class_id',cid).eq('att_date',dstr(td())).order('created_at')
+      sb.from('photos').select('id,slot,storage_path,caption,sort_order').eq('class_id',cid).order('sort_order')
     ]);
-    const buruk=[cr,st,of,le,ta,ma,wk,ac,an,ka,ph,at].find(r=>r.error);
+    const buruk=[cr,st,of,le,ta,ma,wk,ac,an,ka,ph].find(r=>r.error);
     if(buruk)throw buruk.error;
 
     C=(cr.data||[]).map((a,i)=>({i:i,id:a.id,n:samakanMatkul(a.name),s:a.sks,k:a.group_no,e:a.emoji||'📚'}));
@@ -302,7 +281,6 @@ async function load(){
     AK=(ac.data||[]).map(r=>[r.start_date,r.end_date||'',r.category,r.title]);
     I=(an.data||[]).filter(r=>r.title).map(r=>({k:r.category||'Info',t:r.title,x:r.body||'',img:r.image_url||'',pub:r.published_at}));
     KS=(ka.data||[]).map(r=>({dt:r.entry_date,k:r.name,i:r.direction=='masuk'?r.amount:0,o:r.direction=='keluar'?r.amount:0}));
-    AT=(at.data||[]).map(r=>({id:r.id,n:r.student_name,cn:r.course_name||'',mt:r.meeting||'',jam:new Date(r.created_at)}));
     // Foto: slot 'hero' untuk hero, slot 'galeri-*' untuk galeri.
     const phRows=ph.data||[];
     const heroRow=phRows.find(r=>r.slot=='hero');
